@@ -1,0 +1,1072 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>GROUP VOTE | สร้างโพลและโหวตออนไลน์สำหรับกลุ่มเพื่อน</title>
+    <!-- ฟอนต์ Anuphan และ Tailwind CSS -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- QR Code Generator -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Anuphan', 'sans-serif'] }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { font-family: 'Anuphan', sans-serif; -webkit-tap-highlight-color: transparent; }
+        .progress-bar { transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1); }
+        /* ซ่อน Scrollbar แนวนอน */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="bg-neutral-50 text-neutral-900 dark:bg-neutral-950 dark:text-neutral-100 min-h-screen flex flex-col transition-colors">
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 hidden bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 px-5 py-3 rounded-full shadow-xl text-sm font-medium flex items-center gap-2 transition-all">
+        <span id="toast-msg">แจ้งเตือน</span>
+    </div>
+
+    <!-- Header -->
+    <header class="sticky top-0 z-40 bg-white/85 dark:bg-neutral-900/85 backdrop-blur-md border-b border-neutral-200 dark:border-neutral-800">
+        <div class="max-w-xl mx-auto px-4 h-14 flex items-center justify-between">
+            <a href="#" onclick="navigateTo('home'); return false;" class="flex items-center gap-2 font-bold text-lg tracking-tight">
+                <div class="w-8 h-8 bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 rounded-lg flex items-center justify-center">
+                    <i data-lucide="vote" class="w-5 h-5"></i>
+                </div>
+                <span>GROUP VOTE</span>
+            </a>
+            <div class="flex items-center gap-2">
+                <button onclick="toggleDarkMode()" class="p-2 rounded-full hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-600 dark:text-neutral-400" title="สลับโหมดมืด/สว่าง">
+                    <i data-lucide="moon" class="w-5 h-5"></i>
+                </button>
+                <button onclick="navigateTo('create')" class="bg-neutral-900 dark:bg-white hover:bg-neutral-800 dark:hover:bg-neutral-200 text-white dark:text-neutral-900 text-sm font-medium px-4 py-2 rounded-full transition active:scale-95 flex items-center gap-1">
+                    <i data-lucide="plus" class="w-4 h-4"></i> สร้างโพล
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Container -->
+    <main id="app-container" class="flex-1 max-w-xl w-full mx-auto px-4 py-6">
+        <!-- เนื้อหาแต่ละหน้าจะถูกเรนเดอร์ที่นี่ -->
+        <div class="flex flex-col items-center justify-center py-20 text-neutral-400">
+            <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-neutral-900 dark:border-white mb-3"></div>
+            <p class="text-sm">กำลังเชื่อมต่อฐานข้อมูล...</p>
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="border-t border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 py-6 text-center text-xs text-neutral-500">
+        <p>GROUP VOTE — แพลตฟอร์มโหวตออนไลน์สำหรับกลุ่มเพื่อน ไม่ต้องสมัครสมาชิก</p>
+        <p class="mt-1 text-[11px] opacity-75">หมายเหตุ: ระบบใช้รหัสประจำอุปกรณ์เพื่อป้องกันโหวตซ้ำและให้แก้ไขคะแนนได้ (หากเปลี่ยนเครื่องจะนับเป็นสิทธิ์ใหม่)</p>
+    </footer>
+
+    <!-- Firebase SDK (Modular v10) -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+        import { 
+            getFirestore, collection, doc, setDoc, getDoc, getDocs, updateDoc, deleteDoc, 
+            onSnapshot, query, orderBy, arrayUnion, serverTimestamp 
+        } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+        // =========================================================================
+        // ⚠️ วางค่า Firebase Config ของคุณตรงนี้ (คัดลอกจาก Firebase Console)
+        // =========================================================================
+        const firebaseConfig = {
+  apiKey: "AIzaSyAFMAfkcus17JiakcJg6CBQVXX9aoqX0rM",
+  authDomain: "group-vote-3b59a.firebaseapp.com",
+  projectId: "group-vote-3b59a",
+  storageBucket: "group-vote-3b59a.firebasestorage.app",
+  messagingSenderId: "953434345594",
+  appId: "1:953434345594:web:39cc16849d6bd0b4d92bc3",
+  measurementId: "G-5GZQ2DH4G6"
+};
+
+        // ตรวจสอบว่าใส่ Config หรือยัง
+        const isConfigured = firebaseConfig.apiKey !== "YOUR_API_KEY";
+        let db = null;
+        if (isConfigured) {
+            const app = initializeApp(firebaseConfig);
+            db = getFirestore(app);
+        }
+
+        // =========================================================================
+        // ระบบจัดการตัวตนและ Security Tokens (LocalStorage + SHA-256)
+        // =========================================================================
+        function generateSecureToken(bytes = 24) {
+            const arr = new Uint8Array(bytes);
+            window.crypto.getRandomValues(arr);
+            return Array.from(arr, b => b.toString(16).padStart(2, '0')).join('');
+        }
+
+        async function sha256(message) {
+            const msgBuffer = new TextEncoder().encode(message);
+            const hashBuffer = await crypto.subtle.digest('SHA-256', msgBuffer);
+            const hashArray = Array.from(new Uint8Array(hashBuffer));
+            return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+        }
+
+        function getVoterToken() {
+            let token = localStorage.getItem('gv_voter_token');
+            if (!token) {
+                token = generateSecureToken(32);
+                localStorage.setItem('gv_voter_token', token);
+            }
+            return token;
+        }
+
+        function saveOwnedPoll(pollId, title, ownerToken) {
+            const owned = JSON.parse(localStorage.getItem('gv_owned') || '{}');
+            owned[pollId] = { title, ownerToken, createdAt: Date.now() };
+            localStorage.setItem('gv_owned', JSON.stringify(owned));
+        }
+
+        function getOwnedPollToken(pollId) {
+            const owned = JSON.parse(localStorage.getItem('gv_owned') || '{}');
+            return owned[pollId]?.ownerToken || null;
+        }
+
+        function recordParticipated(pollId, title) {
+            const part = JSON.parse(localStorage.getItem('gv_participated') || '{}');
+            part[pollId] = { title, votedAt: Date.now() };
+            localStorage.setItem('gv_participated', JSON.stringify(part));
+        }
+
+        // =========================================================================
+        // ระบบบีบอัดรูปภาพสำหรับมือถือ (แปลงเป็น Base64 ขนาดเล็กเก็บใน Firestore)
+        // =========================================================================
+        function compressImage(file, maxWidth = 800, quality = 0.7) {
+            return new Promise((resolve, reject) => {
+                if (!file.type.startsWith('image/')) {
+                    reject('กรุณาเลือกไฟล์รูปภาพเท่านั้น');
+                    return;
+                }
+                const reader = new FileReader();
+                reader.readAsDataURL(file);
+                reader.onload = (event) => {
+                    const img = new Image();
+                    img.src = event.target.result;
+                    img.onload = () => {
+                        const canvas = document.createElement('canvas');
+                        let width = img.width;
+                        let height = img.height;
+                        if (width > maxWidth) {
+                            height = Math.round((height * maxWidth) / width);
+                            width = maxWidth;
+                        }
+                        canvas.width = width;
+                        canvas.height = height;
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0, width, height);
+                        resolve(canvas.toDataURL('image/jpeg', quality));
+                    };
+                };
+                reader.onerror = error => reject(error);
+            });
+        }
+
+        // =========================================================================
+        // ระบบแจ้งเตือน (Toast) และ Theme
+        // =========================================================================
+        window.showToast = (msg) => {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-msg').innerText = msg;
+            toast.classList.remove('hidden');
+            setTimeout(() => toast.classList.add('hidden'), 3000);
+        };
+
+        window.toggleDarkMode = () => {
+            document.documentElement.classList.toggle('dark');
+            localStorage.setItem('gv_dark', document.documentElement.classList.contains('dark'));
+        };
+        if (localStorage.getItem('gv_dark') === 'true') {
+            document.documentElement.classList.add('dark');
+        }
+
+        // =========================================================================
+        // ระบบนำทาง (SPA Router ผ่าน URL Hash / Query)
+        // =========================================================================
+        let currentUnsubscribe = null;
+
+        window.navigateTo = (route, param = null) => {
+            if (currentUnsubscribe) {
+                currentUnsubscribe();
+                currentUnsubscribe = null;
+            }
+            const url = new URL(window.location);
+            url.searchParams.delete('poll');
+            url.searchParams.delete('manage');
+            url.searchParams.delete('page');
+
+            if (route === 'create') {
+                url.searchParams.set('page', 'create');
+                window.history.pushState({}, '', url);
+                renderCreatePage();
+            } else if (route === 'poll' && param) {
+                url.searchParams.set('poll', param);
+                window.history.pushState({}, '', url);
+                renderPollPage(param);
+            } else if (route === 'manage' && param) {
+                url.searchParams.set('manage', param.id);
+                if (param.token) url.searchParams.set('token', param.token);
+                window.history.pushState({}, '', url);
+                renderManagePage(param.id, param.token);
+            } else {
+                window.history.pushState({}, '', url);
+                renderHomePage();
+            }
+            window.scrollTo(0, 0);
+        };
+
+        window.addEventListener('popstate', initApp);
+
+        function initApp() {
+            if (!isConfigured) {
+                document.getElementById('app-container').innerHTML = `
+                    <div class="bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 p-6 rounded-2xl space-y-3">
+                        <h2 class="font-bold text-lg text-amber-800 dark:text-amber-300">⚠️ ยังไม่ได้เชื่อมต่อฐานข้อมูล Firebase</h2>
+                        <p class="text-sm text-amber-700 dark:text-amber-400">กรุณาเปิดไฟล์โค้ดนี้และนำค่า <b>firebaseConfig</b> จาก Firebase Console มาวางแทนที่ในส่วนบนของสคริปต์ เพื่อให้ระบบสามารถบันทึกโพล โหวต และคอมเมนต์ได้จริง</p>
+                    </div>
+                `;
+                return;
+            }
+
+            const params = new URLSearchParams(window.location.search);
+            const pollId = params.get('poll');
+            const manageId = params.get('manage');
+            const token = params.get('token');
+            const page = params.get('page');
+
+            if (pollId) renderPollPage(pollId);
+            else if (manageId) renderManagePage(manageId, token);
+            else if (page === 'create') renderCreatePage();
+            else renderHomePage();
+        }
+
+        // =========================================================================
+        // 1. หน้าแรก (HOMEPAGE)
+        // =========================================================================
+        let homeTab = 'active';
+        let allPollsCache = [];
+
+        async function renderHomePage() {
+            const container = document.getElementById('app-container');
+            container.innerHTML = `
+                <div class="space-y-6">
+                    <!-- Hero -->
+                    <div class="bg-white dark:bg-neutral-900 p-6 rounded-2xl border border-neutral-200 dark:border-neutral-800 text-center space-y-4 shadow-xs">
+                        <h1 class="text-2xl font-bold tracking-tight">โหวตกับเพื่อนง่ายๆ ในลิงก์เดียว</h1>
+                        <p class="text-sm text-neutral-500 dark:text-neutral-400">สร้างโพล แนบรูปภาพ แชร์เข้ากลุ่ม LINE ให้เพื่อนโหวตได้ทันที ไม่ต้องสมัครสมาชิก ดูผลเรียลไทม์</p>
+                        <button onclick="navigateTo('create')" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 font-semibold px-6 py-3.5 rounded-xl hover:opacity-90 transition active:scale-[0.98]">
+                            <i data-lucide="plus-circle" class="w-5 h-5"></i> สร้างโพลใหม่เลย
+                        </button>
+                    </div>
+
+                    <!-- Search & Tabs -->
+                    <div class="space-y-3">
+                        <div class="relative">
+                            <i data-lucide="search" class="w-4 h-4 text-neutral-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                            <input type="text" id="search-input" oninput="filterHomePolls()" placeholder="ค้นหาชื่อโพล..." class="w-full pl-10 pr-4 py-3 bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-neutral-900 dark:focus:ring-white">
+                        </div>
+                        <div class="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+                            <button onclick="switchHomeTab('active')" id="tab-active" class="px-4 py-2 rounded-full text-sm font-medium bg-neutral-900 text-white dark:bg-white dark:text-neutral-900 whitespace-nowrap">กำลังเปิดโหวต</button>
+                            <button onclick="switchHomeTab('closed')" id="tab-closed" class="px-4 py-2 rounded-full text-sm font-medium bg-white dark:bg-neutral-900 text-neutral-600 dark:text-neutral-400 border border-neutral-200 dark:border-neutral-800 whitespace-nowrap">ปิดแล้ว</button>
+                            <button onclick="switchHomeTab('history')" id="tab-history" class="px-4 py-2 rounded-full text-sm font-medium bg-white dark:bg-neutral-900 text-neutral-600 dark:text-neutral-400 border border-neutral-200 dark:border-neutral-800 whitespace-nowrap">ประวัติของฉัน</button>
+                        </div>
+                    </div>
+
+                    <!-- Poll List -->
+                    <div id="poll-list" class="space-y-3">
+                        <div class="text-center py-10 text-sm text-neutral-400">กำลังโหลดรายการโพล...</div>
+                    </div>
+                </div>
+            `;
+            lucide.createIcons();
+
+            const q = query(collection(db, 'polls'), orderBy('createdAt', 'desc'));
+            currentUnsubscribe = onSnapshot(q, (snapshot) => {
+                allPollsCache = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                filterHomePolls();
+            });
+        }
+
+        window.switchHomeTab = (tab) => {
+            homeTab = tab;
+            ['active', 'closed', 'history'].forEach(t => {
+                const btn = document.getElementById(`tab-${t}`);
+                if (t === tab) {
+                    btn.className = "px-4 py-2 rounded-full text-sm font-medium bg-neutral-900 text-white dark:bg-white dark:text-neutral-900 whitespace-nowrap";
+                } else {
+                    btn.className = "px-4 py-2 rounded-full text-sm font-medium bg-white dark:bg-neutral-900 text-neutral-600 dark:text-neutral-400 border border-neutral-200 dark:border-neutral-800 whitespace-nowrap";
+                }
+            });
+            filterHomePolls();
+        };
+
+        window.filterHomePolls = () => {
+            const keyword = (document.getElementById('search-input')?.value || '').toLowerCase();
+            const owned = JSON.parse(localStorage.getItem('gv_owned') || '{}');
+            const part = JSON.parse(localStorage.getItem('gv_participated') || '{}');
+            const now = Date.now();
+
+            const filtered = allPollsCache.filter(p => {
+                const matchText = p.title.toLowerCase().includes(keyword) || (p.description && p.description.toLowerCase().includes(keyword));
+                if (!matchText) return false;
+                const isClosed = p.isClosed || p.expiresAt <= now;
+                if (homeTab === 'active') return !isClosed;
+                if (homeTab === 'closed') return isClosed;
+                if (homeTab === 'history') return Boolean(owned[p.id] || part[p.id]);
+                return true;
+            });
+
+            const listEl = document.getElementById('poll-list');
+            if (filtered.length === 0) {
+                listEl.innerHTML = `<div class="bg-white dark:bg-neutral-900 p-8 rounded-2xl border border-neutral-200 dark:border-neutral-800 text-center text-sm text-neutral-400">ไม่พบรายการโพลในหมวดหมู่นี้</div>`;
+                return;
+            }
+
+            listEl.innerHTML = filtered.map(p => {
+                const isClosed = p.isClosed || p.expiresAt <= now;
+                const totalVotes = Object.keys(p.voters || {}).length;
+                const isOwner = Boolean(owned[p.id]);
+                return `
+                    <div onclick="navigateTo('poll', '${p.id}')" class="bg-white dark:bg-neutral-900 p-4 rounded-2xl border border-neutral-200 dark:border-neutral-800 hover:border-neutral-400 dark:hover:border-neutral-600 transition cursor-pointer flex gap-4 items-center">
+                        ${p.coverImage ? `<img src="${p.coverImage}" class="w-16 h-16 rounded-xl object-cover shrink-0 bg-neutral-100">` : ''}
+                        <div class="flex-1 min-w-0">
+                            <div class="flex items-center gap-2 mb-1">
+                                <span class="text-[11px] font-medium px-2 py-0.5 rounded-full ${isClosed ? 'bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-400' : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400'}">
+                                    ${isClosed ? 'ปิดโหวตแล้ว' : 'กำลังเปิดโหวต'}
+                                </span>
+                                ${isOwner ? `<span class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-400">โพลของคุณ</span>` : ''}
+                            </div>
+                            <h3 class="font-semibold text-base truncate">${escapeHTML(p.title)}</h3>
+                            <p class="text-xs text-neutral-500 mt-1">ผู้โหวต ${totalVotes} คน • ${p.options.length} ตัวเลือก</p>
+                        </div>
+                        <i data-lucide="chevron-right" class="w-5 h-5 text-neutral-400 shrink-0"></i>
+                    </div>
+                `;
+            }).join('');
+            lucide.createIcons();
+        };
+
+        // =========================================================================
+        // 2. หน้าสร้างโพล (CREATE POLL)
+        // =========================================================================
+        let createOptions = [
+            { id: 'opt_1', label: '', image: '' },
+            { id: 'opt_2', label: '', image: '' }
+        ];
+        let createCoverImage = '';
+
+        function renderCreatePage() {
+            createOptions = [
+                { id: 'opt_' + Date.now() + '_1', label: '', image: '' },
+                { id: 'opt_' + Date.now() + '_2', label: '', image: '' }
+            ];
+            createCoverImage = '';
+
+            // ตั้งเวลาเริ่มต้นเป็นอีก 24 ชั่วโมงข้างหน้า
+            const defaultDate = new Date(Date.now() + 24 * 60 * 60 * 1000);
+            defaultDate.setMinutes(defaultDate.getMinutes() - defaultDate.getTimezoneOffset());
+            const defaultDateStr = defaultDate.toISOString().slice(0, 16);
+
+            const container = document.getElementById('app-container');
+            container.innerHTML = `
+                <div class="space-y-5">
+                    <div class="flex items-center gap-2">
+                        <button onclick="navigateTo('home')" class="p-2 -ml-2 rounded-full hover:bg-neutral-200 dark:hover:bg-neutral-800">
+                            <i data-lucide="arrow-left" class="w-5 h-5"></i>
+                        </button>
+                        <h1 class="text-xl font-bold">สร้างโพลใหม่</h1>
+                    </div>
+
+                    <div class="bg-white dark:bg-neutral-900 p-5 rounded-2xl border border-neutral-200 dark:border-neutral-800 space-y-4">
+                        <div>
+                            <label class="block text-sm font-medium mb-1">หัวข้อโพล <span class="text-red-500">*</span></label>
+                            <input type="text" id="poll-title" placeholder="เช่น เย็นนี้กินอะไรดี? / ทริปไปไหนกัน?" class="w-full px-3.5 py-3 bg-neutral-50 dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-neutral-900 dark:focus:ring-white">
+                        </div>
+
+                        <div>
+                            <label class="block text-sm font-medium mb-1">รายละเอียดเพิ่มเติม (ไม่บังคับ)</label>
+                            <textarea id="poll-desc" rows="2" placeholder="ระบุกติกา สถานที่ หรือเงื่อนไขเพิ่มเติม..." class="w-full px-3.5 py-2.5 bg-neutral-50 dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-neutral-900 dark:focus:ring-white"></textarea>
+                        </div>
+
+                        <div>
+                            <label class="block text-sm font-medium mb-1">รูปภาพหน้าปกโพล (ไม่บังคับ)</label>
+                            <div id="cover-preview-box" class="hidden relative mb-2">
+                                <img id="cover-preview-img" class="w-full h-44 object-cover rounded-xl border border-neutral-200 dark:border-neutral-800">
+                                <button onclick="removeCoverImage()" class="absolute top-2 right-2 bg-black/70 text-white p-1.5 rounded-full"><i data-lucide="x" class="w-4 h-4"></i></button>
+                            </div>
+                            <label class="flex items-center justify-center gap-2 w-full py-2.5 border border-dashed border-neutral-300 dark:border-neutral-700 rounded-xl text-sm text-neutral-600 dark:text-neutral-400 cursor-pointer hover:bg-neutral-50 dark:hover:bg-neutral-800/50">
+                                <i data-lucide="image-plus" class="w-4 h-4"></i> เลือกรูปหน้าปกจากเครื่อง
+                                <input type="file" accept="image/*" class="hidden" onchange="handleCoverUpload(this)">
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- ตัวเลือก -->
+                    <div class="bg-white dark:bg-neutral-900 p-5 rounded-2xl border border-neutral-200 dark:border-neutral-800 space-y-4">
+                        <div class="flex items-center justify-between">
+                            <label class="text-sm font-semibold">ตัวเลือกการโหวต (อย่างน้อย 2 ข้อ)</label>
+                        </div>
+                        <div id="options-editor-list" class="space-y-3"></div>
+                        <button onclick="addCreateOption()" class="w-full py-2.5 border border-neutral-300 dark:border-neutral-700 rounded-xl text-sm font-medium flex items-center justify-center gap-1.5 hover:bg-neutral-50 dark:hover:bg-neutral-800">
+                            <i data-lucide="plus" class="w-4 h-4"></i> เพิ่มตัวเลือก
+                        </button>
+                    </div>
+
+                    <!-- ตั้งค่าโพล -->
+                    <div class="bg-white dark:bg-neutral-900 p-5 rounded-2xl border border-neutral-200 dark:border-neutral-800 space-y-4">
+                        <h3 class="text-sm font-semibold">ตั้งค่าการโหวต</h3>
+                        
+                        <div>
+                            <label class="block text-xs text-neutral-500 mb-1">วันและเวลาปิดโหวต</label>
+                            <input type="datetime-local" id="poll-expires" value="${defaultDateStr}" class="w-full px-3.5 py-2.5 bg-neutral-50 dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800 rounded-xl text-sm">
+                        </div>
+
+                        <label class="flex items-center justify-between py-1 cursor-pointer">
+                            <span class="text-sm">อนุญาตให้เลือกได้หลายตัวเลือก</span>
+                            <input type="checkbox" id="poll-multiple" class="w-5 h-5 accent-neutral-900 rounded">
+                        </label>
+
+                        <label class="flex items-center justify-between py-1 cursor-pointer">
+                            <span class="text-sm">เปิดให้แสดงความคิดเห็นใต้โพล</span>
+                            <input type="checkbox" id="poll-comments" checked class="w-5 h-5 accent-neutral-900 rounded">
+                        </label>
+
+                        <label class="flex items-center justify-between py-1 cursor-pointer">
+                            <span class="text-sm">แสดงผลคะแนนทันทีก่อนโหวต</span>
+                            <input type="checkbox" id="poll-show-results" checked class="w-5 h-5 accent-neutral-900 rounded">
+                        </label>
+                    </div>
+
+                    <button id="submit-poll-btn" onclick="submitCreatePoll()" class="w-full bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 font-semibold py-4 rounded-2xl shadow-lg hover:opacity-90 transition active:scale-[0.98]">
+                        สร้างโพลและรับลิงก์แชร์
+                    </button>
+                </div>
+            `;
+            renderCreateOptionsList();
+        }
+
+        function renderCreateOptionsList() {
+            const list = document.getElementById('options-editor-list');
+            list.innerHTML = createOptions.map((opt, idx) => `
+                <div class="p-3 bg-neutral-50 dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800 rounded-xl space-y-2">
+                    <div class="flex items-center gap-2">
+                        <span class="text-xs font-bold text-neutral-400 w-5">${idx + 1}.</span>
+                        <input type="text" value="${escapeHTML(opt.label)}" oninput="updateOptionLabel(${idx}, this.value)" placeholder="ชื่อตัวเลือกที่ ${idx + 1}" class="flex-1 bg-transparent text-sm focus:outline-none">
+                        <label class="p-1.5 text-neutral-500 hover:text-neutral-900 dark:hover:text-white cursor-pointer" title="แนบรูปตัวเลือก">
+                            <i data-lucide="image" class="w-4 h-4"></i>
+                            <input type="file" accept="image/*" class="hidden" onchange="handleOptionImageUpload(${idx}, this)">
+                        </label>
+                        ${createOptions.length > 2 ? `
+                            <button onclick="removeCreateOption(${idx})" class="p-1.5 text-red-500 hover:bg-red-50 dark:hover:bg-red-950/50 rounded-lg">
+                                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                            </button>
+                        ` : ''}
+                    </div>
+                    ${opt.image ? `
+                        <div class="relative inline-block ml-7">
+                            <img src="${opt.image}" class="h-20 w-20 object-cover rounded-lg border border-neutral-200 dark:border-neutral-700">
+                            <button onclick="removeOptionImage(${idx})" class="absolute -top-1.5 -right-1.5 bg-black text-white rounded-full p-0.5"><i data-lucide="x" class="w-3 h-3"></i></button>
+                        </div>
+                    ` : ''}
+                </div>
+            `).join('');
+            lucide.createIcons();
+        }
+
+        window.addCreateOption = () => {
+            createOptions.push({ id: 'opt_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5), label: '', image: '' });
+            renderCreateOptionsList();
+        };
+
+        window.removeCreateOption = (idx) => {
+            createOptions.splice(idx, 1);
+            renderCreateOptionsList();
+        };
+
+        window.updateOptionLabel = (idx, val) => {
+            createOptions[idx].label = val;
+        };
+
+        window.handleCoverUpload = async (input) => {
+            if (!input.files[0]) return;
+            try {
+                showToast('กำลังย่อขนาดรูปภาพ...');
+                createCoverImage = await compressImage(input.files[0], 900, 0.75);
+                document.getElementById('cover-preview-img').src = createCoverImage;
+                document.getElementById('cover-preview-box').classList.remove('hidden');
+            } catch (e) {
+                showToast(e.toString());
+            }
+        };
+
+        window.removeCoverImage = () => {
+            createCoverImage = '';
+            document.getElementById('cover-preview-box').classList.add('hidden');
+        };
+
+        window.handleOptionImageUpload = async (idx, input) => {
+            if (!input.files[0]) return;
+            try {
+                showToast('กำลังอัปโหลดรูปตัวเลือก...');
+                createOptions[idx].image = await compressImage(input.files[0], 600, 0.7);
+                renderCreateOptionsList();
+            } catch (e) {
+                showToast(e.toString());
+            }
+        };
+
+        window.removeOptionImage = (idx) => {
+            createOptions[idx].image = '';
+            renderCreateOptionsList();
+        };
+
+        window.submitCreatePoll = async () => {
+            const title = document.getElementById('poll-title').value.trim();
+            const description = document.getElementById('poll-desc').value.trim();
+            const expiresInput = document.getElementById('poll-expires').value;
+            const allowMultiple = document.getElementById('poll-multiple').checked;
+            const allowComments = document.getElementById('poll-comments').checked;
+            const showResultsBeforeVote = document.getElementById('poll-show-results').checked;
+
+            const validOptions = createOptions.filter(o => o.label.trim() !== '');
+
+            if (!title) return showToast('กรุณากรอกหัวข้อโพล');
+            if (validOptions.length < 2) return showToast('กรุณากรอกตัวเลือกอย่างน้อย 2 ข้อ');
+            if (!expiresInput || new Date(expiresInput).getTime() <= Date.now()) {
+                return showToast('กรุณาตั้งเวลาปิดโหวตในอนาคต');
+            }
+
+            const btn = document.getElementById('submit-poll-btn');
+            btn.disabled = true;
+            btn.innerText = 'กำลังสร้างโพล...';
+
+            try {
+                const pollId = Math.random().toString(36).substring(2, 9);
+                const rawOwnerToken = generateSecureToken(16);
+                const ownerTokenHash = await sha256(rawOwnerToken);
+
+                const pollData = {
+                    title,
+                    description,
+                    coverImage: createCoverImage,
+                    options: validOptions.map(o => ({ id: o.id, label: o.label.trim(), image: o.image })),
+                    allowMultiple,
+                    allowComments,
+                    showResultsBeforeVote,
+                    expiresAt: new Date(expiresInput).getTime(),
+                    isClosed: false,
+                    ownerTokenHash,
+                    voters: {},      // เก็บ { [voterTokenHash]: ['opt_1', ...] }
+                    voteHistory: [], // เก็บประวัติการเปลี่ยนใจ
+                    comments: [],
+                    createdAt: Date.now(),
+                    updatedAt: Date.now()
+                };
+
+                await setDoc(doc(db, 'polls', pollId), pollData);
+                saveOwnedPoll(pollId, title, rawOwnerToken);
+                renderCreateSuccessModal(pollId, title, rawOwnerToken);
+            } catch (err) {
+                console.error(err);
+                showToast('เกิดข้อผิดพลาด: ' + err.message);
+                btn.disabled = false;
+                btn.innerText = 'สร้างโพลและรับลิงก์แชร์';
+            }
+        };
+
+        // =========================================================================
+        // 3. หน้าสร้างโพลสำเร็จ & แชร์ลิงก์ / QR CODE / LINE
+        // =========================================================================
+        function renderCreateSuccessModal(pollId, title, ownerToken) {
+            const baseUrl = window.location.origin + window.location.pathname;
+            const shareUrl = `${baseUrl}?poll=${pollId}`;
+            const manageUrl = `${baseUrl}?manage=${pollId}&token=${ownerToken}`;
+            const lineShareUrl = `https://social-plugins.line.me/lineit/share?url=${encodeURIComponent(shareUrl)}`;
+            const fbShareUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`;
+
+            const container = document.getElementById('app-container');
+            container.innerHTML = `
+                <div class="bg-white dark:bg-neutral-900 p-6 rounded-2xl border border-neutral-200 dark:border-neutral-800 space-y-6 text-center">
+                    <div class="w-14 h-14 bg-emerald-100 dark:bg-emerald-950 text-emerald-600 rounded-full flex items-center justify-center mx-auto">
+                        <i data-lucide="check" class="w-8 h-8"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-xl font-bold">สร้างโพลสำเร็จแล้ว!</h2>
+                        <p class="text-sm text-neutral-500 mt-1">${escapeHTML(title)}</p>
+                    </div>
+
+                    <!-- QR Code -->
+                    <div class="flex flex-col items-center justify-center p-4 bg-white rounded-2xl border border-neutral-200 w-fit mx-auto">
+                        <div id="qrcode"></div>
+                        <span class="text-[11px] text-neutral-500 mt-2">สแกนเพื่อเข้าร่วมโหวต</span>
+                    </div>
+
+                    <!-- ลิงก์สำหรับโหวต -->
+                    <div class="text-left space-y-1.5">
+                        <label class="text-xs font-semibold text-neutral-500">ลิงก์สำหรับส่งให้เพื่อนโหวต</label>
+                        <div class="flex gap-2">
+                            <input type="text" readonly value="${shareUrl}" class="flex-1 px-3 py-2.5 bg-neutral-100 dark:bg-neutral-950 rounded-xl text-xs select-all">
+                            <button onclick="copyText('${shareUrl}')" class="px-4 py-2.5 bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 rounded-xl text-xs font-semibold shrink-0">คัดลอก</button>
+                        </div>
+                    </div>
+
+                    <!-- ปุ่มแชร์ Social -->
+                    <div class="grid grid-cols-2 gap-3">
+                        <a href="${lineShareUrl}" target="_blank" class="flex items-center justify-center gap-2 py-3 bg-[#06C755] text-white font-semibold rounded-xl text-sm hover:opacity-90">
+                            แชร์เข้า LINE
+                        </a>
+                        <a href="${fbShareUrl}" target="_blank" class="flex items-center justify-center gap-2 py-3 bg-[#1877F2] text-white font-semibold rounded-xl text-sm hover:opacity-90">
+                            แชร์ Facebook
+                        </a>
+                    </div>
+
+                    <!-- ลิงก์สำหรับเจ้าของโพล -->
+                    <div class="p-4 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 rounded-xl text-left space-y-2">
+                        <div class="flex items-center gap-1.5 text-amber-800 dark:text-amber-300 font-semibold text-xs">
+                            <i data-lucide="key" class="w-4 h-4"></i> ลิงก์จัดการโพลสำหรับเจ้าของ (ห้ามเผยแพร่!)
+                        </div>
+                        <p class="text-[11px] text-amber-700 dark:text-amber-400">ระบบบันทึกสิทธิ์ไว้ในเครื่องนี้แล้ว แต่หากต้องการจัดการโพลจากเครื่องอื่น ให้คัดลอกลิงก์นี้เก็บไว้</p>
+                        <div class="flex gap-2">
+                            <input type="text" readonly value="${manageUrl}" class="flex-1 px-2.5 py-2 bg-white dark:bg-neutral-950 rounded-lg text-[11px]">
+                            <button onclick="copyText('${manageUrl}')" class="px-3 py-2 bg-amber-600 text-white rounded-lg text-xs font-medium shrink-0">คัดลอก</button>
+                        </div>
+                    </div>
+
+                    <button onclick="navigateTo('poll', '${pollId}')" class="w-full py-3.5 bg-neutral-100 dark:bg-neutral-800 font-semibold rounded-xl text-sm">
+                        ไปที่หน้าโหวตเลย
+                    </button>
+                </div>
+            `;
+            new QRCode(document.getElementById("qrcode"), { text: shareUrl, width: 150, height: 150 });
+            lucide.createIcons();
+        }
+
+        window.copyText = (text) => {
+            navigator.clipboard.writeText(text);
+            showToast('คัดลอกลิงก์เรียบร้อยแล้ว');
+        };
+
+        // =========================================================================
+        // 4. หน้าโหวต แสดงผลคะแนนเรียลไทม์ และคอมเมนต์ (POLL DETAIL & VOTING)
+        // =========================================================================
+        let selectedOptions = [];
+        let currentPollData = null;
+        let isVotingSubmitting = false;
+
+        async function renderPollPage(pollId) {
+            selectedOptions = [];
+            const container = document.getElementById('app-container');
+            container.innerHTML = `<div class="text-center py-20 text-sm text-neutral-400">กำลังโหลดข้อมูลโพล...</div>`;
+
+            const voterToken = getVoterToken();
+            const voterHash = await sha256(voterToken);
+            const ownerToken = getOwnedPollToken(pollId);
+
+            currentUnsubscribe = onSnapshot(doc(db, 'polls', pollId), (docSnap) => {
+                if (!docSnap.exists()) {
+                    container.innerHTML = `<div class="text-center py-20 space-y-3"><p class="text-neutral-500">ไม่พบโพลนี้ หรือโพลถูกลบไปแล้ว</p><button onclick="navigateTo('home')" class="px-4 py-2 bg-neutral-900 text-white rounded-xl text-sm">กลับหน้าหลัก</button></div>`;
+                    return;
+                }
+
+                const poll = { id: docSnap.id, ...docSnap.data() };
+                currentPollData = poll;
+
+                // ดึงคะแนนเดิมของผู้ใช้คนนี้ (ถ้าเคยโหวตแล้ว)
+                const myPreviousVotes = poll.voters?.[voterHash] || [];
+                if (selectedOptions.length === 0 && myPreviousVotes.length > 0) {
+                    selectedOptions = [...myPreviousVotes];
+                }
+
+                const now = Date.now();
+                const isClosed = poll.isClosed || poll.expiresAt <= now;
+                const hasVoted = myPreviousVotes.length > 0;
+                const canSeeResults = isClosed || hasVoted || poll.showResultsBeforeVote;
+
+                // คำนวณคะแนนทั้งหมด
+                const votersMap = poll.voters || {};
+                const totalParticipants = Object.keys(votersMap).length;
+                const optionCounts = {};
+                poll.options.forEach(o => optionCounts[o.id] = 0);
+                Object.values(votersMap).forEach(optIds => {
+                    optIds.forEach(id => {
+                        if (optionCounts[id] !== undefined) optionCounts[id]++;
+                    });
+                });
+
+                // เรียงลำดับตัวเลือกตามคะแนนเมื่อปิดโหวตหรือแสดงผล
+                const displayOptions = [...poll.options];
+                if (isClosed) {
+                    displayOptions.sort((a, b) => optionCounts[b.id] - optionCounts[a.id]);
+                }
+
+                const shareUrl = `${window.location.origin}${window.location.pathname}?poll=${pollId}`;
+                const lineShareUrl = `https://social-plugins.line.me/lineit/share?url=${encodeURIComponent(shareUrl)}`;
+
+                container.innerHTML = `
+                    <div class="space-y-5">
+                        <!-- Top Bar -->
+                        <div class="flex items-center justify-between">
+                            <button onclick="navigateTo('home')" class="flex items-center gap-1 text-sm text-neutral-500 hover:text-neutral-900 dark:hover:text-white">
+                                <i data-lucide="arrow-left" class="w-4 h-4"></i> หน้าแรก
+                            </button>
+                            <div class="flex items-center gap-2">
+                                ${ownerToken ? `
+                                    <button onclick="navigateTo('manage', { id: '${pollId}', token: '${ownerToken}' })" class="px-3 py-1.5 bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 rounded-full text-xs font-semibold flex items-center gap-1">
+                                        <i data-lucide="settings" class="w-3.5 h-3.5"></i> จัดการโพล
+                                    </button>
+                                ` : ''}
+                                <button onclick="copyText('${shareUrl}')" class="p-2 bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-full" title="คัดลอกลิงก์">
+                                    <i data-lucide="link" class="w-4 h-4"></i>
+                                </button>
+                                <a href="${lineShareUrl}" target="_blank" class="px-3 py-1.5 bg-[#06C755] text-white rounded-full text-xs font-semibold">
+                                    แชร์ LINE
+                                </a>
+                            </div>
+                        </div>
+
+                        <!-- Poll Header Card -->
+                        <div class="bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-200 dark:border-neutral-800 overflow-hidden">
+                            ${poll.coverImage ? `<img src="${poll.coverImage}" class="w-full max-h-60 object-cover">` : ''}
+                            <div class="p-5 space-y-2">
+                                <div class="flex flex-wrap items-center gap-2 text-xs">
+                                    <span class="px-2.5 py-0.5 rounded-full font-medium ${isClosed ? 'bg-red-50 text-red-600 dark:bg-red-950 dark:text-red-400' : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400'}">
+                                        ${isClosed ? 'ปิดรับโหวตแล้ว' : 'กำลังเปิดโหวต'}
+                                    </span>
+                                    <span class="text-neutral-500">
+                                        ${poll.allowMultiple ? 'เลือกได้หลายข้อ' : 'เลือกได้ 1 ข้อ'}
+                                    </span>
+                                    <span class="text-neutral-400">•</span>
+                                    <span class="text-neutral-500">ปิดรับ: ${new Date(poll.expiresAt).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' })}</span>
+                                </div>
+                                <h1 class="text-xl font-bold leading-snug">${escapeHTML(poll.title)}</h1>
+                                ${poll.description ? `<p class="text-sm text-neutral-600 dark:text-neutral-400 whitespace-pre-line">${escapeHTML(poll.description)}</p>` : ''}
+                            </div>
+                        </div>
+
+                        <!-- Voting Options & Live Results -->
+                        <div class="space-y-3">
+                            <div class="flex items-center justify-between text-xs text-neutral-500 px-1">
+                                <span>ผู้เข้าร่วมทั้งหมด <b>${totalParticipants}</b> คน</span>
+                                ${hasVoted && !isClosed ? `<span class="text-emerald-600 dark:text-emerald-400 font-medium">✓ คุณโหวตแล้ว (แตะตัวเลือกเพื่อแก้ไขได้)</span>` : ''}
+                            </div>
+
+                            ${displayOptions.map(opt => {
+                                const count = optionCounts[opt.id] || 0;
+                                const percent = totalParticipants > 0 ? Math.round((count / totalParticipants) * 100) : 0;
+                                const isSelected = selectedOptions.includes(opt.id);
+
+                                return `
+                                    <div onclick="${!isClosed ? `toggleVoteOption('${opt.id}', ${poll.allowMultiple})` : ''}" 
+                                         class="relative bg-white dark:bg-neutral-900 border-2 rounded-2xl p-4 transition overflow-hidden ${!isClosed ? 'cursor-pointer active:scale-[0.99]' : ''} ${isSelected ? 'border-neutral-900 dark:border-white' : 'border-neutral-200 dark:border-neutral-800'}">
+                                        
+                                        <!-- Progress Bar Background -->
+                                        ${canSeeResults ? `
+                                            <div class="progress-bar absolute inset-y-0 left-0 bg-neutral-100 dark:bg-neutral-800/70 pointer-events-none" style="width: ${percent}%"></div>
+                                        ` : ''}
+
+                                        <div class="relative z-10 flex items-center gap-3.5">
+                                            <!-- Checkbox / Radio Indicator -->
+                                            ${!isClosed ? `
+                                                <div class="w-6 h-6 shrink-0 flex items-center justify-center border-2 ${poll.allowMultiple ? 'rounded-lg' : 'rounded-full'} ${isSelected ? 'bg-neutral-900 border-neutral-900 dark:bg-white dark:border-white text-white dark:text-neutral-900' : 'border-neutral-300 dark:border-neutral-600'}">
+                                                    ${isSelected ? `<i data-lucide="check" class="w-4 h-4"></i>` : ''}
+                                                </div>
+                                            ` : ''}
+
+                                            ${opt.image ? `<img src="${opt.image}" onclick="event.stopPropagation(); window.open('${opt.image}')" class="w-14 h-14 rounded-xl object-cover shrink-0 border border-neutral-200 dark:border-neutral-700">` : ''}
+
+                                            <div class="flex-1 min-w-0">
+                                                <div class="font-semibold text-base break-words">${escapeHTML(opt.label)}</div>
+                                                ${canSeeResults ? `
+                                                    <div class="text-xs text-neutral-500 mt-0.5">${count} คะแนน (${percent}%)</div>
+                                                ` : ''}
+                                            </div>
+
+                                            ${canSeeResults ? `
+                                                <div class="text-lg font-bold shrink-0">${percent}%</div>
+                                            ` : ''}
+                                        </div>
+                                    </div>
+                                `;
+                            }).join('')}
+
+                            ${!isClosed ? `
+                                <button id="confirm-vote-btn" onclick="submitVote('${pollId}')" class="w-full py-4 bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 font-bold rounded-2xl shadow-md hover:opacity-90 transition active:scale-[0.98]">
+                                    ${hasVoted ? 'อัปเดตคะแนนโหวต' : 'ยืนยันการโหวต'}
+                                </button>
+                            ` : ''}
+                        </div>
+
+                        <!-- Comments Section -->
+                        ${poll.allowComments ? `
+                            <div class="bg-white dark:bg-neutral-900 p-5 rounded-2xl border border-neutral-200 dark:border-neutral-800 space-y-4">
+                                <h3 class="font-bold text-base flex items-center gap-2">
+                                    <i data-lucide="message-square" class="w-4 h-4"></i> ความคิดเห็น (${(poll.comments || []).length})
+                                </h3>
+
+                                <div class="space-y-2.5">
+                                    <input type="text" id="comment-name" value="${escapeHTML(localStorage.getItem('gv_nickname') || '')}" placeholder="ชื่อเล่นของคุณ" class="w-full px-3.5 py-2.5 bg-neutral-50 dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800 rounded-xl text-sm">
+                                    <div class="flex gap-2">
+                                        <input type="text" id="comment-text" placeholder="พิมพ์ความคิดเห็น..." class="flex-1 px-3.5 py-2.5 bg-neutral-50 dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800 rounded-xl text-sm">
+                                        <button onclick="submitComment('${pollId}')" class="px-4 py-2.5 bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 font-semibold rounded-xl text-sm shrink-0">ส่ง</button>
+                                    </div>
+                                </div>
+
+                                <div class="space-y-3 pt-2 divide-y divide-neutral-100 dark:divide-neutral-800">
+                                    ${(poll.comments || []).length === 0 ? `<p class="text-xs text-neutral-400 text-center py-4">ยังไม่มีความคิดเห็น เป็นคนแรกที่เริ่มคุยเลย!</p>` : ''}
+                                    ${[...(poll.comments || [])].reverse().map(c => {
+                                        const canDelete = c.authorHash === voterHash || Boolean(ownerToken);
+                                        return `
+                                            <div class="pt-3 first:pt-0 flex justify-between items-start gap-2">
+                                                <div>
+                                                    <div class="flex items-center gap-2">
+                                                        <span class="font-semibold text-xs">${escapeHTML(c.author)}</span>
+                                                        <span class="text-[11px] text-neutral-400">${new Date(c.createdAt).toLocaleString('th-TH', { timeStyle: 'short', dateStyle: 'short' })}</span>
+                                                    </div>
+                                                    <p class="text-sm text-neutral-700 dark:text-neutral-300 mt-1 break-words">${escapeHTML(c.text)}</p>
+                                                </div>
+                                                ${canDelete ? `
+                                                    <button onclick="deleteComment('${pollId}', '${c.id}')" class="text-neutral-400 hover:text-red-500 p-1" title="ลบความคิดเห็น">
+                                                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                                                    </button>
+                                                ` : ''}
+                                            </div>
+                                        `;
+                                    }).join('')}
+                                </div>
+                            </div>
+                        ` : ''}
+                    </div>
+                `;
+                lucide.createIcons();
+            });
+        }
+
+        window.toggleVoteOption = (optionId, allowMultiple) => {
+            if (allowMultiple) {
+                if (selectedOptions.includes(optionId)) {
+                    selectedOptions = selectedOptions.filter(id => id !== optionId);
+                } else {
+                    selectedOptions.push(optionId);
+                }
+            } else {
+                selectedOptions = [optionId];
+            }
+            // รีเรนเดอร์เฉพาะหน้าปัจจุบันเพื่ออัปเดตสถานะการเลือกทันที
+            const pollId = currentPollData.id;
+            const votersMap = currentPollData.voters || {};
+            // อัปเดต UI โดยไม่ต้องรอ Snapshot
+            renderPollPage(pollId);
+        };
+
+        window.submitVote = async (pollId) => {
+            if (isVotingSubmitting) return;
+            if (selectedOptions.length === 0) return showToast('กรุณาเลือกอย่างน้อย 1 ตัวเลือก');
+
+            isVotingSubmitting = true;
+            const btn = document.getElementById('confirm-vote-btn');
+            if (btn) btn.innerText = 'กำลังบันทึกคะแนน...';
+
+            try {
+                const voterHash = await sha256(getVoterToken());
+                const pollRef = doc(db, 'polls', pollId);
+                const snap = await getDoc(pollRef);
+                const data = snap.data();
+
+                if (data.isClosed || data.expiresAt <= Date.now()) {
+                    showToast('โพลนี้ปิดรับคะแนนแล้ว');
+                    isVotingSubmitting = false;
+                    return;
+                }
+
+                const prevVotes = data.voters?.[voterHash] || null;
+                const updates = {
+                    [`voters.${voterHash}`]: selectedOptions,
+                    updatedAt: Date.now()
+                };
+
+                // บันทึกประวัติหากเป็นการเปลี่ยนคำตอบ
+                if (prevVotes) {
+                    updates.voteHistory = arrayUnion({
+                        voterHash,
+                        from: prevVotes,
+                        to: selectedOptions,
+                        changedAt: Date.now()
+                    });
+                }
+
+                await updateDoc(pollRef, updates);
+                recordParticipated(pollId, data.title);
+                showToast(prevVotes ? 'อัปเดตคะแนนโหวตเรียบร้อย!' : 'บันทึกคะแนนโหวตสำเร็จ!');
+            } catch (err) {
+                showToast('เกิดข้อผิดพลาดในการโหวต');
+            } finally {
+                isVotingSubmitting = false;
+            }
+        };
+
+        window.submitComment = async (pollId) => {
+            const nameInput = document.getElementById('comment-name');
+            const textInput = document.getElementById('comment-text');
+            const author = nameInput.value.trim() || 'เพื่อนในกลุ่ม';
+            const text = textInput.value.trim();
+
+            if (!text) return showToast('กรุณาพิมพ์ข้อความ');
+            localStorage.setItem('gv_nickname', author);
+            textInput.value = '';
+
+            try {
+                const voterHash = await sha256(getVoterToken());
+                const newComment = {
+                    id: 'c_' + Date.now(),
+                    author,
+                    authorHash: voterHash,
+                    text,
+                    createdAt: Date.now()
+                };
+                await updateDoc(doc(db, 'polls', pollId), {
+                    comments: arrayUnion(newComment)
+                });
+                showToast('ส่งความคิดเห็นแล้ว');
+            } catch (err) {
+                showToast('ส่งความคิดเห็นไม่สำเร็จ');
+            }
+        };
+
+        window.deleteComment = async (pollId, commentId) => {
+            if (!confirm('ต้องการลบความคิดเห็นนี้ใช่หรือไม่?')) return;
+            const updatedComments = (currentPollData.comments || []).filter(c => c.id !== commentId);
+            await updateDoc(doc(db, 'polls', pollId), { comments: updatedComments });
+            showToast('ลบความคิดเห็นแล้ว');
+        };
+
+        // =========================================================================
+        // 5. หน้าจัดการโพลสำหรับเจ้าของ (OWNER MANAGEMENT)
+        // =========================================================================
+        async function renderManagePage(pollId, urlToken) {
+            const container = document.getElementById('app-container');
+            const savedToken = urlToken || getOwnedPollToken(pollId);
+
+            if (!savedToken) {
+                container.innerHTML = `<div class="bg-red-50 dark:bg-red-950/30 p-6 rounded-2xl text-center space-y-3"><p class="text-red-600 font-semibold">ไม่มีสิทธิ์เข้าถึงหน้าจัดการโพลนี้</p><button onclick="navigateTo('poll', '${pollId}')" class="px-4 py-2 bg-neutral-900 text-white rounded-xl text-sm">กลับไปหน้าโพล</button></div>`;
+                return;
+            }
+
+            const snap = await getDoc(doc(db, 'polls', pollId));
+            if (!snap.exists()) return navigateTo('home');
+
+            const poll = snap.data();
+            const tokenHash = await sha256(savedToken);
+
+            if (tokenHash !== poll.ownerTokenHash) {
+                container.innerHTML = `<div class="bg-red-50 p-6 rounded-2xl text-center text-red-600 font-semibold">รหัสจัดการโพลไม่ถูกต้อง</div>`;
+                return;
+            }
+
+            // บันทึก Token ลงเครื่องเผื่อเปิดจากลิงก์บนเครื่องใหม่
+            saveOwnedPoll(pollId, poll.title, savedToken);
+
+            const expDate = new Date(poll.expiresAt);
+            expDate.setMinutes(expDate.getMinutes() - expDate.getTimezoneOffset());
+
+            container.innerHTML = `
+                <div class="space-y-5">
+                    <div class="flex items-center justify-between">
+                        <button onclick="navigateTo('poll', '${pollId}')" class="flex items-center gap-1 text-sm text-neutral-500">
+                            <i data-lucide="arrow-left" class="w-4 h-4"></i> กลับหน้าโพล
+                        </button>
+                        <span class="text-xs font-bold px-3 py-1 bg-amber-100 text-amber-800 rounded-full">โหมดเจ้าของโพล</span>
+                    </div>
+
+                    <div class="bg-white dark:bg-neutral-900 p-5 rounded-2xl border border-neutral-200 dark:border-neutral-800 space-y-4">
+                        <h2 class="font-bold text-lg">แก้ไขข้อมูลโพล</h2>
+                        <div>
+                            <label class="block text-xs text-neutral-500 mb-1">ชื่อหัวข้อโพล</label>
+                            <input type="text" id="edit-title" value="${escapeHTML(poll.title)}" class="w-full px-3.5 py-2.5 bg-neutral-50 dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800 rounded-xl text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs text-neutral-500 mb-1">รายละเอียด</label>
+                            <textarea id="edit-desc" rows="2" class="w-full px-3.5 py-2.5 bg-neutral-50 dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800 rounded-xl text-sm">${escapeHTML(poll.description || '')}</textarea>
+                        </div>
+                        <div>
+                            <label class="block text-xs text-neutral-500 mb-1">วันเวลาปิดโหวต</label>
+                            <input type="datetime-local" id="edit-expires" value="${expDate.toISOString().slice(0, 16)}" class="w-full px-3.5 py-2.5 bg-neutral-50 dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800 rounded-xl text-sm">
+                        </div>
+                        <button onclick="savePollEdits('${pollId}')" class="w-full py-3 bg-neutral-900 dark:bg-white text-white dark:text-neutral-900 font-semibold rounded-xl text-sm">
+                            บันทึกการแก้ไข
+                        </button>
+                    </div>
+
+                    <!-- สถานะและประวัติ -->
+                    <div class="bg-white dark:bg-neutral-900 p-5 rounded-2xl border border-neutral-200 dark:border-neutral-800 space-y-3">
+                        <h3 class="font-bold text-sm">ควบคุมสถานะโพล</h3>
+                        <button onclick="togglePollClosed('${pollId}', ${!poll.isClosed})" class="w-full py-3 border border-neutral-300 dark:border-neutral-700 font-semibold rounded-xl text-sm">
+                            ${poll.isClosed ? '🔓 เปิดรับโหวตอีกครั้ง' : '🔒 ปิดรับโหวตทันที'}
+                        </button>
+                        <button onclick="deleteEntirePoll('${pollId}')" class="w-full py-3 bg-red-50 dark:bg-red-950/40 text-red-600 font-semibold rounded-xl text-sm">
+                            🗑️ ลบโพลนี้ถาวร
+                        </button>
+                    </div>
+
+                    <!-- ประวัติการเปลี่ยนคะแนน -->
+                    <div class="bg-white dark:bg-neutral-900 p-5 rounded-2xl border border-neutral-200 dark:border-neutral-800 space-y-2">
+                        <h3 class="font-bold text-sm">บันทึกประวัติการแก้ไขคะแนน (${(poll.voteHistory || []).length} ครั้ง)</h3>
+                        <p class="text-xs text-neutral-500">ระบบบันทึกการเปลี่ยนใจของผู้โหวตไว้เพื่อความโปร่งใสโดยไม่เปิดเผยตัวตน</p>
+                    </div>
+                </div>
+            `;
+            lucide.createIcons();
+        }
+
+        window.savePollEdits = async (pollId) => {
+            const title = document.getElementById('edit-title').value.trim();
+            const description = document.getElementById('edit-desc').value.trim();
+            const expiresAt = new Date(document.getElementById('edit-expires').value).getTime();
+
+            if (!title) return showToast('กรุณากรอกหัวข้อ');
+            await updateDoc(doc(db, 'polls', pollId), { title, description, expiresAt, updatedAt: Date.now() });
+            showToast('บันทึกการแก้ไขเรียบร้อย');
+            navigateTo('poll', pollId);
+        };
+
+        window.togglePollClosed = async (pollId, newState) => {
+            await updateDoc(doc(db, 'polls', pollId), { isClosed: newState });
+            showToast(newState ? 'ปิดรับโหวตเรียบร้อย' : 'เปิดรับโหวตอีกครั้งแล้ว');
+            renderManagePage(pollId, null);
+        };
+
+        window.deleteEntirePoll = async (pollId) => {
+            if (!confirm('ยืนยันการลบโพลนี้ถาวร? ข้อมูลคะแนนและรูปภาพทั้งหมดจะหายไป')) return;
+            await deleteDoc(doc(db, 'polls', pollId));
+            showToast('ลบโพลเรียบร้อยแล้ว');
+            navigateTo('home');
+        };
+
+        // Helper ป้องกัน XSS
+        function escapeHTML(str) {
+            if (!str) return '';
+            return str.replace(/[&<>'"]/g, tag => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;'
+            }[tag]));
+        }
+
+        // เริ่มต้นแอปพลิเคชัน
+        initApp();
+    </script>
+</body>
+</html>
